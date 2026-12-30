@@ -1,31 +1,26 @@
-﻿name: CI
-
+name: CI
 on:
-  push:
+  push: {branches: [main]}
   pull_request:
-
+permissions: {contents: read}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install deps
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: {python-version: "3.13", enable-cache: true}
+      - run: uv sync --locked --all-extras
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest -q
+      - run: uv run ticket-classifier train --report report.md --min-f1 0.88
+      - run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait
+      - name: The container answers
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt
-
-      - name: Lint (ruff)
-        run: |
-          ruff check .
-          ruff format --check .
-
-      - name: Tests
-        env:
-          PYTHONPATH: .
-        run: |
-          python -m pytest -q
+          curl -fsS localhost:8001/predict -H 'Content-Type: application/json' -d '{"texts": ["my card has not arrived yet"]}' | grep card_arrival
