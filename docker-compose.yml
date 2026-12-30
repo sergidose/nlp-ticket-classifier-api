@@ -1,10 +1,19 @@
+# Trains once into a volume, then serves. To train again: docker compose run --rm train
 services:
+  train:
+    build: .
+    command: [ticket-classifier, train]
+    volumes: ["models:/app/models"]
   api:
     build: .
-    ports:
-      - "8001:8001"
-    environment:
-      - MODEL_PATH=/app/models/ticket_model.joblib
-      - METRICS_PATH=/app/models/metrics.json
-      - DATA_PATH=/app/data/raw/tickets.csv
-      - PORT=8001
+    depends_on: {train: {condition: service_completed_successfully}}
+    ports: ["127.0.0.1:8001:8001"]
+    environment: {API_KEYS: "${API_KEYS:-}"}
+    volumes: ["models:/app/models:ro"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 3s
+      retries: 20
+volumes:
+  models:

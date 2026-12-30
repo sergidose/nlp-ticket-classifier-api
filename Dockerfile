@@ -1,14 +1,17 @@
-FROM python:3.12-slim
-
+# syntax=docker/dockerfile:1
+FROM ghcr.io/astral-sh/uv:0.14-python3.13-bookworm-slim AS build
 WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+COPY pyproject.toml uv.lock README.md LICENSE ./
+RUN uv sync --locked --no-dev --no-install-project
+COPY src ./src
+RUN uv sync --locked --no-dev --no-editable
 
-# Copiamos requirements primero para cachear capas
-COPY requirements.txt requirements-dev.txt ./
-
-RUN pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
-
-# Copiamos el código
-COPY . .
-
-# Por defecto: levantar API (pero antes entrenar si falta modelo)
-CMD ["python", "scripts/start_api.py"]
+FROM python:3.13-slim-bookworm
+WORKDIR /app
+RUN useradd --uid 10001 --create-home app && mkdir data models && chown app data models
+COPY --from=build /app/.venv /app/.venv
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
+USER 10001
+EXPOSE 8001
+CMD ["ticket-classifier", "serve", "--host", "0.0.0.0"]
